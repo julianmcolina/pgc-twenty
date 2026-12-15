@@ -656,7 +656,7 @@ export class AgentChatThreadService {
 
   async setAssigneeOrThrow({
     thread,
-    ...args
+    ...assignment
   }: {
     workspaceId: string;
     thread: AgentChatThreadWorkspaceEntity;
@@ -664,7 +664,7 @@ export class AgentChatThreadService {
     assignerWorkspaceMemberId?: string;
   }): Promise<AgentChatThreadWorkspaceEntity> {
     const [updatedThread] = await this.setAssigneeForThreadsOrThrow({
-      ...args,
+      ...assignment,
       threads: [thread],
     });
 
