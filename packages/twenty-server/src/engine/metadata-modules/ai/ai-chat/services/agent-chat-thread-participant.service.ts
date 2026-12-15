@@ -292,30 +292,76 @@ export class AgentChatThreadParticipantService {
   // The assignment is written by writeAssignment in the same transaction, so
   // it is never saved without the assignee following the chat
   async markAsAssigned({
+    workspaceId,
+    workspaceMemberId,
+    threadIds,
     isSelfAssigned,
     writeAssignment,
-    threadId,
-    ...args
-  }: AgentChatThreadAccessArgs & {
+  }: {
+    workspaceId: string;
+    workspaceMemberId: string;
+    threadIds: string[];
     isSelfAssigned: boolean;
-    writeAssignment: AgentChatThreadWriteStep;
+    writeAssignment: (context: AgentHistoryStorageContext) => Promise<void>;
   }): Promise<void> {
-    await this.write({
-      ...args,
-      threadIds: [threadId],
-      buildQuery: ({ participantTable, threadTable }) =>
-        `INSERT INTO ${participantTable} AS participant ("threadId", "workspaceMemberId", "lastReadAt")
-         SELECT thread.id, $2, CASE WHEN $3::boolean THEN thread."lastActivityAt" END
-         FROM ${threadTable} thread WHERE thread.id = $1
-         ON CONFLICT ("threadId", "workspaceMemberId") DO UPDATE SET
-           "lastReadAt" = CASE WHEN $3::boolean THEN participant."lastReadAt" END,
-           "archivedAt" = NULL,
-           "snoozedUntil" = NULL,
-           "isSubscribed" = true,
-           "updatedAt" = ${NEXT_PARTICIPANT_UPDATED_AT}
-         RETURNING *`,
-      buildExtraParameters: () => [isSelfAssigned],
-      writeThread: writeAssignment,
+    const lockKeys = threadIds.map((threadId) =>
+      buildAgentChatThreadParticipantLockKey({
+        workspaceId,
+        workspaceMemberId,
+        threadId,
+      }),
+    );
+
+    await this.writeAndEmit({
+      workspaceId,
+      writeParticipants: async ({ manager, table }) => {
+        await manager.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended(lock_key, 0))
+           FROM unnest($1::text[]) AS locks(lock_key)`,
+          [lockKeys],
+        );
+
+        const participantTable = table('agentChatThreadParticipant');
+        const participants = await manager.query<
+          AgentChatThreadParticipantRow[]
+        >(
+          `SELECT ${PARTICIPANT_COLUMNS}
+           FROM ${participantTable}
+           WHERE "threadId" = ANY($1::uuid[]) AND "workspaceMemberId" = $2`,
+          [threadIds, workspaceMemberId],
+        );
+        const beforeByThreadId = new Map(
+          participants.map((participant) => [
+            participant.threadId,
+            participant,
+          ]),
+        );
+
+        await writeAssignment({ manager, table });
+
+        const updated = await manager.query<AgentChatThreadParticipantRow[]>(
+          `WITH written_participant AS (
+             INSERT INTO ${participantTable} AS participant ("threadId", "workspaceMemberId", "lastReadAt")
+             SELECT thread.id, $2, CASE WHEN $3::boolean THEN thread."lastActivityAt" END
+             FROM ${table('agentChatThread')} thread WHERE thread.id = ANY($1::uuid[])
+             ORDER BY thread.id
+             ON CONFLICT ("threadId", "workspaceMemberId") DO UPDATE SET
+               "lastReadAt" = CASE WHEN $3::boolean THEN participant."lastReadAt" END,
+               "archivedAt" = NULL,
+               "snoozedUntil" = NULL,
+               "isSubscribed" = true,
+               "updatedAt" = ${NEXT_PARTICIPANT_UPDATED_AT}
+             RETURNING *
+           )
+           SELECT ${PARTICIPANT_COLUMNS} FROM written_participant`,
+          [threadIds, workspaceMemberId, isSelfAssigned],
+        );
+
+        return updated.map((after) => ({
+          before: beforeByThreadId.get(after.threadId) ?? null,
+          after,
+        }));
+      },
     });
   }
 
@@ -649,9 +695,9 @@ export class AgentChatThreadParticipantService {
     writeThread?: AgentChatThreadWriteStep;
     writeChannelCopies?: (context: AgentHistoryStorageContext) => Promise<void>;
   }): Promise<AgentChatThreadParticipantRow[]> {
-    const writes = await this.threadRepository.query(
+    return this.writeAndEmit({
       workspaceId,
-      async ({ manager, table }) => {
+      writeParticipants: async ({ manager, table }) => {
         const query = `WITH written_participant AS (
              ${buildQuery({
                participantTable: table('agentChatThreadParticipant'),
@@ -688,6 +734,24 @@ export class AgentChatThreadParticipantService {
 
         await writeChannelCopies?.({ manager, table });
 
+        return writes;
+      },
+    });
+  }
+
+  private async writeAndEmit({
+    workspaceId,
+    writeParticipants,
+  }: {
+    workspaceId: string;
+    writeParticipants: (
+      context: AgentHistoryStorageContext,
+    ) => Promise<AgentChatThreadParticipantWrite[]>;
+  }) {
+    const writes = await this.threadRepository.query(
+      workspaceId,
+      async ({ manager, table }) => {
+        const writes = await writeParticipants({ manager, table });
         const createdParticipants = writes
           .filter(({ before }) => !isDefined(before))
           .map(({ after }) => after);

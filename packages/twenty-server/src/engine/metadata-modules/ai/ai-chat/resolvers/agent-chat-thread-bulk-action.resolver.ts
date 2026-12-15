@@ -115,8 +115,7 @@ export class AgentChatThreadBulkActionResolver {
       after,
     });
     const skippedCount = await this.threadService.assignBatch({
-      workspaceId: authContext.workspace.id,
-      workspaceMemberId: authContext.workspaceMemberId,
+      authContext,
       threadIds,
       assigneeWorkspaceMemberId: assigneeWorkspaceMemberId ?? null,
     });

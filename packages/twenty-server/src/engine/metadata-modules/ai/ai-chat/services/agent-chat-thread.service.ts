@@ -13,7 +13,10 @@ import { In, IsNull, Not } from 'typeorm';
 
 import { DatabaseEventAction } from 'src/engine/workspace-event-emitter/enums/database-event-action';
 import { isUserAuthContext } from 'src/engine/core-modules/auth/guards/is-user-auth-context.guard';
-import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import {
+  type UserWorkspaceAuthContext,
+  type WorkspaceAuthContext,
+} from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { AgentChatAssistantParticipationService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-assistant-participation.service';
 import { AgentChatChannelAccessService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-channel-access.service';
 import { AgentChatSharingService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-sharing.service';
@@ -46,9 +49,6 @@ import {
   AiException,
   AiExceptionCode,
 } from 'src/engine/metadata-modules/ai/ai.exception';
-import { createConcurrencyLimiter } from 'src/utils/create-concurrency-limiter.util';
-
-const MAX_CONCURRENT_THREAD_ASSIGNMENTS = 4;
 
 @Injectable()
 export class AgentChatThreadService {
@@ -562,39 +562,46 @@ export class AgentChatThreadService {
   // assignment reach a conversation the assignee could not see. A former
   // assignee keeps following the chat.
   async assignBatch({
+    authContext,
     threadIds,
-    ...args
-  }: Omit<AgentChatThreadAccessArgs, 'threadId'> & {
+    assigneeWorkspaceMemberId,
+  }: {
+    authContext: UserWorkspaceAuthContext;
     threadIds: string[];
     assigneeWorkspaceMemberId: string | null;
-  }) {
-    const limit = createConcurrencyLimiter(MAX_CONCURRENT_THREAD_ASSIGNMENTS);
-    const results = await Promise.allSettled(
-      threadIds.map((threadId) =>
-        limit(() => this.assign({ ...args, threadId })),
-      ),
+  }): Promise<number> {
+    const workspaceId = authContext.workspace.id;
+    const writableThreads = await this.sharingService.findCallerWritableThreads(
+      {
+        authContext,
+        threadIds,
+      },
     );
-    let skippedCount = 0;
 
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        continue;
-      }
-
-      const error: unknown = result.reason;
-      const isIneligibleThread =
-        error instanceof AiException &&
-        (error.code === AiExceptionCode.THREAD_NOT_FOUND ||
-          error.code === AiExceptionCode.CHAT_THREAD_ASSIGNEE_CANNOT_REPLY);
-
-      if (!isIneligibleThread) {
-        throw error;
-      }
-
-      skippedCount++;
+    if (!isNonEmptyArray(writableThreads)) {
+      return threadIds.length;
     }
 
-    return skippedCount;
+    const eligibleThreads =
+      isDefined(assigneeWorkspaceMemberId) &&
+      assigneeWorkspaceMemberId !== authContext.workspaceMemberId
+        ? await this.sharingService.findThreadsMemberCanReplyTo({
+            workspaceId,
+            memberId: assigneeWorkspaceMemberId,
+            threads: writableThreads,
+          })
+        : writableThreads;
+
+    if (isNonEmptyArray(eligibleThreads)) {
+      await this.setAssigneeForThreadsOrThrow({
+        workspaceId,
+        threads: eligibleThreads,
+        assigneeWorkspaceMemberId,
+        assignerWorkspaceMemberId: authContext.workspaceMemberId,
+      });
+    }
+
+    return threadIds.length - eligibleThreads.length;
   }
 
   async assign({
@@ -648,16 +655,34 @@ export class AgentChatThreadService {
   }
 
   async setAssigneeOrThrow({
-    workspaceId,
     thread,
-    assigneeWorkspaceMemberId,
-    assignerWorkspaceMemberId,
+    ...args
   }: {
     workspaceId: string;
     thread: AgentChatThreadWorkspaceEntity;
     assigneeWorkspaceMemberId: string | null;
     assignerWorkspaceMemberId?: string;
   }): Promise<AgentChatThreadWorkspaceEntity> {
+    const [updatedThread] = await this.setAssigneeForThreadsOrThrow({
+      ...args,
+      threads: [thread],
+    });
+
+    return updatedThread;
+  }
+
+  private async setAssigneeForThreadsOrThrow({
+    workspaceId,
+    threads,
+    assigneeWorkspaceMemberId,
+    assignerWorkspaceMemberId,
+  }: {
+    workspaceId: string;
+    threads: AgentChatThreadWorkspaceEntity[];
+    assigneeWorkspaceMemberId: string | null;
+    assignerWorkspaceMemberId?: string;
+  }) {
+    const threadIds = threads.map(({ id }) => id).sort();
     const writeAssignment = async ({
       manager,
       table,
@@ -666,7 +691,10 @@ export class AgentChatThreadService {
       'manager' | 'table'
     >): Promise<void> => {
       const assignedThreadIds = await manager.query<{ id: string }[]>(
-        `WITH assigned_thread AS (
+        `WITH locked_threads AS (
+           SELECT id FROM ${table('agentChatThread')}
+           WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE
+         ), assigned_thread AS (
            UPDATE ${table('agentChatThread')}
            SET "assigneeId" = $2::uuid,
              "updatedAt" = now(),
@@ -677,14 +705,14 @@ export class AgentChatThreadService {
                THEN "writerWorkspaceMemberIds"
                ELSE array_append(COALESCE("writerWorkspaceMemberIds", '{}'), $2::uuid::text)
              END
-           WHERE id = $1
+           WHERE id IN (SELECT id FROM locked_threads)
            RETURNING id
          )
          SELECT id FROM assigned_thread`,
-        [thread.id, assigneeWorkspaceMemberId],
+        [threadIds, assigneeWorkspaceMemberId],
       );
 
-      if (assignedThreadIds.length !== 1) {
+      if (assignedThreadIds.length !== threadIds.length) {
         throwAgentChatThreadNotFound();
       }
     };
@@ -692,7 +720,7 @@ export class AgentChatThreadService {
     if (isDefined(assigneeWorkspaceMemberId)) {
       await this.participantService.markAsAssigned({
         workspaceId,
-        threadId: thread.id,
+        threadIds,
         workspaceMemberId: assigneeWorkspaceMemberId,
         isSelfAssigned: assigneeWorkspaceMemberId === assignerWorkspaceMemberId,
         writeAssignment,
@@ -701,19 +729,27 @@ export class AgentChatThreadService {
       await this.threadRepository.query(workspaceId, writeAssignment);
     }
 
-    const threadAfter =
-      (await this.threadRepository.findOne(workspaceId, {
-        where: { id: thread.id },
-      })) ?? throwAgentChatThreadNotFound();
-
-    await this.threadRecordEventService.emitThreadUpdated({
-      workspaceId,
-      threadBefore: thread,
-      threadAfter,
-      workspaceMemberId: assignerWorkspaceMemberId,
+    const updatedThreads = await this.threadRepository.find(workspaceId, {
+      where: { id: In(threadIds) },
     });
+    const updatedThreadsById = new Map(
+      updatedThreads.map((thread) => [thread.id, thread]),
+    );
 
-    return threadAfter;
+    for (const threadBefore of threads) {
+      const threadAfter =
+        updatedThreadsById.get(threadBefore.id) ??
+        throwAgentChatThreadNotFound();
+
+      await this.threadRecordEventService.emitThreadUpdated({
+        workspaceId,
+        threadBefore,
+        threadAfter,
+        workspaceMemberId: assignerWorkspaceMemberId,
+      });
+    }
+
+    return updatedThreads;
   }
 
   async moveToChannel({

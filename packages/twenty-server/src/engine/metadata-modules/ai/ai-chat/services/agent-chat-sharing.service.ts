@@ -182,7 +182,20 @@ export class AgentChatSharingService {
     return thread;
   }
 
-  async getCallerWritableThreadsOrThrow({
+  async getCallerWritableThreadsOrThrow(args: {
+    authContext: AgentInboxCallerAuthContext;
+    threadIds: string[];
+  }): Promise<AgentChatThreadWorkspaceEntity[]> {
+    const threads = await this.findCallerWritableThreads(args);
+
+    if (threads.length !== new Set(args.threadIds).size) {
+      throwAgentChatThreadNotFound();
+    }
+
+    return threads;
+  }
+
+  async findCallerWritableThreads({
     authContext,
     threadIds,
   }: {
@@ -211,10 +224,6 @@ export class AgentChatSharingService {
         : new Set<string>(),
     ]);
 
-    if (threads.length !== uniqueThreadIds.length) {
-      throwAgentChatThreadNotFound();
-    }
-
     const threadIdsToCheck = uniqueThreadIds.filter(
       (threadId) => !applicationParticipantThreadIds.has(threadId),
     );
@@ -233,11 +242,10 @@ export class AgentChatSharingService {
         authContext,
       );
 
-    if (grantedThreadIds.size !== threadIdsToCheck.length) {
-      throwAgentChatThreadNotFound();
-    }
-
-    return threads;
+    return threads.filter(
+      ({ id }) =>
+        applicationParticipantThreadIds.has(id) || grantedThreadIds.has(id),
+    );
   }
 
   private async findThreadOrThrow({
@@ -402,6 +410,17 @@ export class AgentChatSharingService {
       return throwAgentChatThreadNotFound();
     }
 
+    return this.getDirectMessageMemberIds(thread);
+  }
+
+  private getDirectMessageMemberIds(
+    thread: Pick<
+      AgentChatThreadWorkspaceEntity,
+      | 'conversationType'
+      | 'directMessageFirstWorkspaceMemberId'
+      | 'directMessageSecondWorkspaceMemberId'
+    >,
+  ) {
     if (
       thread.conversationType !== AgentChatThreadConversationType.DIRECT_MESSAGE
     ) {
@@ -412,6 +431,31 @@ export class AgentChatSharingService {
       thread.directMessageFirstWorkspaceMemberId,
       thread.directMessageSecondWorkspaceMemberId,
     ];
+  }
+
+  async findThreadsMemberCanReplyTo({
+    workspaceId,
+    memberId,
+    threads,
+  }: {
+    workspaceId: string;
+    memberId: string;
+    threads: AgentChatThreadWorkspaceEntity[];
+  }) {
+    const eligibleMembers = await this.findParticipantIdsWithAiAccess({
+      workspaceId,
+      memberIds: [memberId],
+    });
+
+    if (!eligibleMembers.has(memberId)) {
+      return [];
+    }
+
+    return threads.filter((thread) => {
+      const memberIds = this.getDirectMessageMemberIds(thread);
+
+      return !isDefined(memberIds) || memberIds.includes(memberId);
+    });
   }
 
   async createThread(args: {
