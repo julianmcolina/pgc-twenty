@@ -1,4 +1,3 @@
-import { parse } from 'graphql';
 import {
   AGENT_CHAT_THREAD_PRESET_FILTER,
   type AgentChatInboxAction,
@@ -15,6 +14,8 @@ import {
 import { assertGraphQLSuccessfulResponse } from 'test/integration/graphql/utils/graphql-test-assertions.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
 import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
+import { ARCHIVE_AGENT_CHAT_THREADS_BY_FILTER } from 'test/integration/graphql/suites/chat-thread-participant/utils/archive-agent-chat-threads-by-filter-mutation.constant';
+import { ASSIGN_AGENT_CHAT_THREADS_BY_FILTER } from 'test/integration/graphql/suites/chat-thread-participant/utils/assign-agent-chat-threads-by-filter-mutation.constant';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { type AgentChatThreadService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-thread.service';
@@ -179,14 +180,10 @@ describe('Chat view preset filters through the record API', () => {
 
     const archiveBatch = (after?: string) =>
       makeMetadataApiRequest({
-        query:
-          parse(`mutation ArchiveChannelThreads($filter: JSON!, $after: String) {
-        updateAgentChatThreadInboxStateByFilter(filter: $filter, after: $after, action: ARCHIVE, isInChannel: true) {
-          nextCursor
-        }
-      }`),
+        query: ARCHIVE_AGENT_CHAT_THREADS_BY_FILTER,
         variables: {
           after,
+          isInChannel: true,
           filter: { and: [{ deletedAt: { is: 'NULL' } }, viewFilter] },
         },
       });
@@ -220,13 +217,9 @@ describe('Chat view preset filters through the record API', () => {
     const [selectedId, excludedId] = threadIds;
 
     const response = await makeMetadataApiRequest({
-      query: parse(`mutation UnassignThreads($filter: JSON!) {
-        assignAgentChatThreadsByFilter(filter: $filter, assigneeWorkspaceMemberId: null) {
-          nextCursor
-          skippedCount
-        }
-      }`),
+      query: ASSIGN_AGENT_CHAT_THREADS_BY_FILTER,
       variables: {
+        assigneeWorkspaceMemberId: null,
         filter: {
           and: [
             { channelId: { eq: channelId } },

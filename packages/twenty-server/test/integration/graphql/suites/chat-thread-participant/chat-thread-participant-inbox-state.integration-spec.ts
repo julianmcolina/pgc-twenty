@@ -1,5 +1,5 @@
-import { parse } from 'graphql';
 import { assertGraphQLSuccessfulResponse } from 'test/integration/graphql/utils/graphql-test-assertions.util';
+import { ARCHIVE_AGENT_CHAT_THREADS_BY_FILTER } from 'test/integration/graphql/suites/chat-thread-participant/utils/archive-agent-chat-threads-by-filter-mutation.constant';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { AgentChatInboxAction } from 'src/engine/metadata-modules/ai/ai-chat/enums/agent-chat-inbox-action.enum';
@@ -83,12 +83,8 @@ describe('Chat thread participant inbox state through the authenticated API', ()
     'rejects an empty or malformed inbox filter %j',
     async (filter) => {
       const response = await makeMetadataApiRequest({
-        query: parse(`mutation ArchiveMatchingThreads($filter: JSON!) {
-          updateAgentChatThreadInboxStateByFilter(filter: $filter, action: ARCHIVE, isInChannel: false) {
-            nextCursor
-          }
-        }`),
-        variables: { filter },
+        query: ARCHIVE_AGENT_CHAT_THREADS_BY_FILTER,
+        variables: { isInChannel: false, filter },
       });
 
       expect(response.body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
@@ -103,12 +99,11 @@ describe('Chat thread participant inbox state through the authenticated API', ()
 
     const response = await makeMetadataApiRequest(
       {
-        query: parse(`mutation ArchiveMatchingThreads($filter: JSON!) {
-          updateAgentChatThreadInboxStateByFilter(filter: $filter, action: ARCHIVE, isInChannel: false) {
-            nextCursor
-          }
-        }`),
-        variables: { filter: { id: { in: [sharedId, privateId] } } },
+        query: ARCHIVE_AGENT_CHAT_THREADS_BY_FILTER,
+        variables: {
+          isInChannel: false,
+          filter: { id: { in: [sharedId, privateId] } },
+        },
       },
       APPLE_JONY_MEMBER_ACCESS_TOKEN,
     );
