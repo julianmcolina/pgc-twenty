@@ -11,7 +11,10 @@ export const getInboxThreadSelectionOrThrow = ({
   commandContext: { targetedRecordsRule, graphqlFilter, recordIndexId },
 }: {
   store: Store;
-  commandContext: HeadlessEngineCommandContextApi;
+  commandContext: Pick<
+    HeadlessEngineCommandContextApi,
+    'targetedRecordsRule' | 'graphqlFilter' | 'recordIndexId'
+  >;
 }): InboxThreadSelection => {
   if (targetedRecordsRule.mode === 'selection') {
     return { threadIds: targetedRecordsRule.selectedRecordIds };
