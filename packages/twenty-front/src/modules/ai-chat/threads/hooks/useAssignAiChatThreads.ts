@@ -6,7 +6,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { useApplyOptimisticAiChatThreadUpdate } from '@/ai-chat/threads/hooks/useApplyOptimisticAiChatThreadUpdate';
-import { runInboxThreadActionByFilter } from '@/ai-chat/threads/utils/runInboxThreadActionByFilter';
+import { runInboxThreadActionByFilterOrThrow } from '@/ai-chat/threads/utils/runInboxThreadActionByFilterOrThrow';
 import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
 import {
   AssignAgentChatThreadDocument,
@@ -31,11 +31,12 @@ export const useAssignAiChatThreads = () => {
     }) => {
       if (isDefined(filter)) {
         try {
-          const skippedCount = await runInboxThreadActionByFilter((after) =>
-            apolloClient.mutate({
-              mutation: AssignAgentChatThreadsByFilterDocument,
-              variables: { filter, after, assigneeWorkspaceMemberId },
-            }),
+          const skippedCount = await runInboxThreadActionByFilterOrThrow(
+            (after) =>
+              apolloClient.mutate({
+                mutation: AssignAgentChatThreadsByFilterDocument,
+                variables: { filter, after, assigneeWorkspaceMemberId },
+              }),
           );
 
           if (skippedCount > 0) {

@@ -6,7 +6,7 @@ type InboxThreadBatch = {
   skippedCount: number;
 };
 
-export const runInboxThreadActionByFilter = async (
+export const runInboxThreadActionByFilterOrThrow = async (
   executeBatch: (after: string | undefined) => Promise<{
     data?: { batch: InboxThreadBatch } | null;
   }>,

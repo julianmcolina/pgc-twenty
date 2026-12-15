@@ -9,7 +9,7 @@ import { useApplyOptimisticAiChatThreadUpdate } from '@/ai-chat/threads/hooks/us
 import { aiChatThreadRecordFamilySelector } from '@/ai-chat/threads/states/selectors/aiChatThreadRecordFamilySelector';
 import { type AiChatThreadChannelCopyChange } from '@/ai-chat/threads/types/AiChatThreadChannelCopyChange';
 import { buildAiChatThreadChannelCopyUpdate } from '@/ai-chat/threads/utils/buildAiChatThreadChannelCopyUpdate';
-import { runInboxThreadActionByFilter } from '@/ai-chat/threads/utils/runInboxThreadActionByFilter';
+import { runInboxThreadActionByFilterOrThrow } from '@/ai-chat/threads/utils/runInboxThreadActionByFilterOrThrow';
 import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
 import {
   UpdateAgentChatThreadChannelInboxStateDocument,
@@ -51,7 +51,7 @@ export const useUpdateAiChatThreadChannelCopy = () => {
 
       try {
         if (isDefined(filter)) {
-          await runInboxThreadActionByFilter((after) =>
+          await runInboxThreadActionByFilterOrThrow((after) =>
             client.mutate({
               mutation: UpdateAgentChatThreadInboxStateByFilterDocument,
               variables: {
