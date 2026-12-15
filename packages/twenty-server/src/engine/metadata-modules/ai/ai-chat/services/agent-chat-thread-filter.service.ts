@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { StandardObjectNameSingular } from 'twenty-shared/types';
-import { isNonEmptyArray } from 'twenty-shared/utils';
 
 import { CommonFindManyQueryRunnerService } from 'src/engine/api/common/common-query-runners/common-find-many-query-runner.service';
 import { isRecordFilterEmpty } from 'src/engine/api/common/common-query-runners/utils/is-record-filter-empty.util';
@@ -10,30 +9,32 @@ import { DEFAULT_ID_ORDER_BY_TIEBREAKER } from 'src/engine/api/common/constants/
 import { type ObjectRecordFilter } from 'src/engine/api/graphql/workspace-query-builder/interfaces/object-record.interface';
 import { type UserWorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { CommonApiContextBuilderService } from 'src/engine/core-modules/record-crud/services/common-api-context-builder.service';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { hasValidAgentChatThreadFilterShape } from 'src/engine/metadata-modules/ai/ai-chat/utils/has-valid-agent-chat-thread-filter-shape.util';
 import {
   AiException,
   AiExceptionCode,
 } from 'src/engine/metadata-modules/ai/ai.exception';
 
-const THREAD_BATCH_SIZE = 30;
+const MAX_THREAD_BATCH_SIZE = 30;
 
 @Injectable()
 export class AgentChatThreadFilterService {
   constructor(
     private readonly commonApiContextBuilder: CommonApiContextBuilderService,
     private readonly commonFindManyRunner: CommonFindManyQueryRunnerService,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
-  async forEachBatch({
+  async findBatch({
     authContext,
     filter,
-    processBatch,
+    after,
   }: {
     authContext: UserWorkspaceAuthContext;
     filter: Partial<ObjectRecordFilter>;
-    processBatch: (threadIds: string[]) => Promise<void>;
-  }): Promise<void> {
+    after: string | null;
+  }) {
     if (
       !hasValidAgentChatThreadFilterShape(filter) ||
       isRecordFilterEmpty(filter)
@@ -48,45 +49,40 @@ export class AgentChatThreadFilterService {
       authContext,
       objectName: StandardObjectNameSingular.AgentChatThread,
     });
-    let after: string | undefined;
+    const batchSize = Math.min(
+      MAX_THREAD_BATCH_SIZE,
+      this.twentyConfigService.get('MUTATION_MAXIMUM_AFFECTED_RECORDS'),
+    );
 
-    while (true) {
-      const {
-        results: { records, pageInfo },
-      } = await this.commonFindManyRunner.execute(
-        {
-          filter,
-          first: THREAD_BATCH_SIZE,
-          orderBy: [DEFAULT_ID_ORDER_BY_TIEBREAKER],
-          after,
-          selectedFields: {
-            fields: { id: true },
-            aggregates: [],
-            relations: {},
-          },
+    const {
+      results: { records, pageInfo },
+    } = await this.commonFindManyRunner.execute(
+      {
+        filter,
+        first: batchSize,
+        orderBy: [DEFAULT_ID_ORDER_BY_TIEBREAKER],
+        after: after ?? undefined,
+        selectedFields: {
+          fields: { id: true },
+          aggregates: [],
+          relations: {},
         },
-        queryRunnerContext,
+      },
+      queryRunnerContext,
+    );
+
+    const nextCursor = pageInfo.hasNextPage
+      ? (pageInfo.endCursor ?? null)
+      : null;
+    const canAdvance = isNonEmptyString(nextCursor) && nextCursor !== after;
+
+    if (pageInfo.hasNextPage && !canAdvance) {
+      throw new AiException(
+        'Unable to load the next page of chat threads',
+        AiExceptionCode.INVALID_CHAT_CHANNEL_THREAD_CURSOR,
       );
-
-      const nextCursor = pageInfo.endCursor ?? undefined;
-      const canAdvance = isNonEmptyString(nextCursor) && nextCursor !== after;
-
-      if (pageInfo.hasNextPage && !canAdvance) {
-        throw new AiException(
-          'Unable to load the next page of chat threads',
-          AiExceptionCode.INVALID_CHAT_CHANNEL_THREAD_CURSOR,
-        );
-      }
-
-      if (isNonEmptyArray(records)) {
-        await processBatch(records.map(({ id }) => id));
-      }
-
-      if (!pageInfo.hasNextPage) {
-        return;
-      }
-
-      after = nextCursor;
     }
+
+    return { threadIds: records.map(({ id }) => id), nextCursor };
   }
 }

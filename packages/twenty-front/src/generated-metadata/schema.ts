@@ -160,6 +160,12 @@ export type AgentChatThread = {
   updatedAt: Scalars['DateTime']['output'];
 };
 
+export type AgentChatThreadBatchResult = {
+  __typename?: 'AgentChatThreadBatchResult';
+  nextCursor?: Maybe<Scalars['String']['output']>;
+  skippedCount: Scalars['Int']['output'];
+};
+
 export type AgentChatThreadParticipant = {
   __typename?: 'AgentChatThreadParticipant';
   archivedAt?: Maybe<Scalars['DateTime']['output']>;
@@ -4017,7 +4023,7 @@ export type Mutation = {
   approveApplicationPendingPermissions: Application;
   archiveInboxThread: Scalars['Boolean']['output'];
   assignAgentChatThread: Scalars['Boolean']['output'];
-  assignAgentChatThreadsByFilter: Scalars['Boolean']['output'];
+  assignAgentChatThreadsByFilter: AgentChatThreadBatchResult;
   assignRoleToAgent: Scalars['Boolean']['output'];
   assignRoleToApiKey: Scalars['Boolean']['output'];
   attachRecordToInboxThread: Scalars['Boolean']['output'];
@@ -4266,7 +4272,7 @@ export type Mutation = {
   updateAgentChatChannel: AgentChatChannel;
   updateAgentChatThreadChannelInboxState: Scalars['Boolean']['output'];
   updateAgentChatThreadInboxState: Array<AgentChatThreadParticipant>;
-  updateAgentChatThreadInboxStateByFilter: Scalars['Boolean']['output'];
+  updateAgentChatThreadInboxStateByFilter: AgentChatThreadBatchResult;
   updateApiKey?: Maybe<ApiKey>;
   updateAppMessageChannel: MessageChannel;
   updateApplication: Application;
@@ -4398,6 +4404,7 @@ export type MutationAssignAgentChatThreadArgs = {
 
 
 export type MutationAssignAgentChatThreadsByFilterArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
   assigneeWorkspaceMemberId?: InputMaybe<Scalars['UUID']['input']>;
   filter: Scalars['JSON']['input'];
 };
@@ -5605,6 +5612,7 @@ export type MutationUpdateAgentChatThreadInboxStateArgs = {
 
 export type MutationUpdateAgentChatThreadInboxStateByFilterArgs = {
   action: AgentChatInboxAction;
+  after?: InputMaybe<Scalars['String']['input']>;
   filter: Scalars['JSON']['input'];
   isInChannel: Scalars['Boolean']['input'];
   snoozedUntil?: InputMaybe<Scalars['DateTime']['input']>;

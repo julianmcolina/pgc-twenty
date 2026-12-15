@@ -156,13 +156,15 @@ describe('Chat view preset filters through the record API', () => {
     return { channelId, threadIds };
   };
 
-  it('archives the open channel copies except the unchecked thread', async () => {
+  it('archives the open channel copies across batches except the unchecked thread', async () => {
+    const batchSize = 30;
     const { channelId, threadIds } = await createThreadsInStates([
+      ...Array.from({ length: batchSize }, () => []),
       [],
       [],
       [snoozeInChannel],
     ]);
-    const [selectedId, excludedId] = threadIds;
+    const [excludedId, ...selectedIds] = threadIds.slice(0, -1);
     const viewFilter = {
       and: [
         {},
@@ -175,19 +177,39 @@ describe('Chat view preset filters through the record API', () => {
       ],
     };
 
-    const response = await makeMetadataApiRequest({
-      query: parse(`mutation ArchiveChannelThreads($filter: JSON!) {
-        updateAgentChatThreadInboxStateByFilter(filter: $filter, action: ARCHIVE, isInChannel: true)
+    const archiveBatch = (after?: string) =>
+      makeMetadataApiRequest({
+        query:
+          parse(`mutation ArchiveChannelThreads($filter: JSON!, $after: String) {
+        updateAgentChatThreadInboxStateByFilter(filter: $filter, after: $after, action: ARCHIVE, isInChannel: true) {
+          nextCursor
+        }
       }`),
-      variables: {
-        filter: { and: [{ deletedAt: { is: 'NULL' } }, viewFilter] },
-      },
-    });
+        variables: {
+          after,
+          filter: { and: [{ deletedAt: { is: 'NULL' } }, viewFilter] },
+        },
+      });
 
-    assertGraphQLSuccessfulResponse(response);
+    const first = await archiveBatch();
+    assertGraphQLSuccessfulResponse(first);
+    const { nextCursor } =
+      first.body.data.updateAgentChatThreadInboxStateByFilter;
+    expect(nextCursor).toEqual(expect.any(String));
     expect(
       (await findChannelThreadIds(channelId, { status: 'DONE' })).threadIds,
-    ).toEqual([selectedId]);
+    ).toHaveLength(batchSize);
+
+    const second = await archiveBatch(nextCursor);
+    assertGraphQLSuccessfulResponse(second);
+    expect(
+      second.body.data.updateAgentChatThreadInboxStateByFilter.nextCursor,
+    ).toBeNull();
+    expect(
+      (
+        await findChannelThreadIds(channelId, { status: 'DONE' })
+      ).threadIds.sort(),
+    ).toEqual(selectedIds.sort());
     expect(
       (await findChannelThreadIds(channelId, { status: 'OPEN' })).threadIds,
     ).toEqual([excludedId]);
@@ -199,7 +221,10 @@ describe('Chat view preset filters through the record API', () => {
 
     const response = await makeMetadataApiRequest({
       query: parse(`mutation UnassignThreads($filter: JSON!) {
-        assignAgentChatThreadsByFilter(filter: $filter, assigneeWorkspaceMemberId: null)
+        assignAgentChatThreadsByFilter(filter: $filter, assigneeWorkspaceMemberId: null) {
+          nextCursor
+          skippedCount
+        }
       }`),
       variables: {
         filter: {

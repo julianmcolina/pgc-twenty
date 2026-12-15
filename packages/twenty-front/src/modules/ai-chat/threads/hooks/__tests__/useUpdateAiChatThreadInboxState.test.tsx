@@ -117,23 +117,32 @@ describe('useUpdateAiChatThreadInboxState', () => {
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 
-  it('sends only the view filter while updating loaded threads optimistically', async () => {
+  it('continues with the same filter and cursor while updating only loaded threads', async () => {
     const filter = { not: { id: { in: [OTHER_THREAD_ID] } } };
     const { result, store } = renderUpdateInboxState();
 
-    mutate.mockReturnValue(new Promise(() => undefined));
-    act(() => {
-      void result.current.updateAiChatThreadInboxState({
+    mutate
+      .mockResolvedValueOnce({
+        data: { batch: { nextCursor: 'next-page', skippedCount: 0 } },
+      })
+      .mockResolvedValueOnce({
+        data: { batch: { nextCursor: null, skippedCount: 0 } },
+      });
+
+    await act(async () => {
+      await result.current.updateAiChatThreadInboxState({
         threadIds: [THREAD_ID],
         filter,
         action: AgentChatInboxAction.ARCHIVE,
       });
     });
 
-    expect(mutate).toHaveBeenCalledWith({
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenNthCalledWith(2, {
       mutation: UpdateAgentChatThreadInboxStateByFilterDocument,
       variables: {
         filter,
+        after: 'next-page',
         action: AgentChatInboxAction.ARCHIVE,
         isInChannel: false,
       },
@@ -147,7 +156,7 @@ describe('useUpdateAiChatThreadInboxState', () => {
   it('waits for subscription updates when the server can skip filtered threads', async () => {
     const { result, store } = renderUpdateInboxState();
     mutate.mockResolvedValue({
-      data: { updateAgentChatThreadInboxStateByFilter: true },
+      data: { batch: { nextCursor: null, skippedCount: 1 } },
     });
 
     await act(async () => {

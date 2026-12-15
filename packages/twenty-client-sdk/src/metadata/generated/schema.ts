@@ -121,6 +121,12 @@ export interface AgentChatThread {
     __typename: 'AgentChatThread'
 }
 
+export interface AgentChatThreadBatchResult {
+    nextCursor?: Scalars['String']
+    skippedCount: Scalars['Int']
+    __typename: 'AgentChatThreadBatchResult'
+}
+
 export interface AgentChatThreadParticipant {
     archivedAt?: Scalars['DateTime']
     id: Scalars['UUID']
@@ -2662,7 +2668,7 @@ export interface Mutation {
     approveApplicationPendingPermissions: Application
     archiveInboxThread: Scalars['Boolean']
     assignAgentChatThread: Scalars['Boolean']
-    assignAgentChatThreadsByFilter: Scalars['Boolean']
+    assignAgentChatThreadsByFilter: AgentChatThreadBatchResult
     assignRoleToAgent: Scalars['Boolean']
     assignRoleToApiKey: Scalars['Boolean']
     attachRecordToInboxThread: Scalars['Boolean']
@@ -2911,7 +2917,7 @@ export interface Mutation {
     updateAgentChatChannel: AgentChatChannel
     updateAgentChatThreadChannelInboxState: Scalars['Boolean']
     updateAgentChatThreadInboxState: AgentChatThreadParticipant[]
-    updateAgentChatThreadInboxStateByFilter: Scalars['Boolean']
+    updateAgentChatThreadInboxStateByFilter: AgentChatThreadBatchResult
     updateApiKey?: ApiKey
     updateAppMessageChannel: MessageChannel
     updateApplication: Application
@@ -5043,6 +5049,13 @@ export interface AgentChatThreadGenqlSelection{
     totalOutputCredits?: boolean | number
     totalOutputTokens?: boolean | number
     updatedAt?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface AgentChatThreadBatchResultGenqlSelection{
+    nextCursor?: boolean | number
+    skippedCount?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -7915,7 +7928,7 @@ export interface MutationGenqlSelection{
     approveApplicationPendingPermissions?: (ApplicationGenqlSelection & { __args: {applicationId: Scalars['UUID'], applicationVersion: Scalars['String']} })
     archiveInboxThread?: { __args: {input: ArchiveInboxThreadInput} }
     assignAgentChatThread?: { __args: {assigneeWorkspaceMemberId?: (Scalars['UUID'] | null), threadId: Scalars['UUID']} }
-    assignAgentChatThreadsByFilter?: { __args: {assigneeWorkspaceMemberId?: (Scalars['UUID'] | null), filter: Scalars['JSON']} }
+    assignAgentChatThreadsByFilter?: (AgentChatThreadBatchResultGenqlSelection & { __args: {after?: (Scalars['String'] | null), assigneeWorkspaceMemberId?: (Scalars['UUID'] | null), filter: Scalars['JSON']} })
     assignRoleToAgent?: { __args: {agentId: Scalars['UUID'], roleId: Scalars['UUID']} }
     assignRoleToApiKey?: { __args: {apiKeyId: Scalars['UUID'], roleId: Scalars['UUID']} }
     attachRecordToInboxThread?: { __args: {input: InboxThreadRecordInput} }
@@ -8164,7 +8177,7 @@ export interface MutationGenqlSelection{
     updateAgentChatChannel?: (AgentChatChannelGenqlSelection & { __args: {channelId: Scalars['UUID'], input: UpdateAgentChatChannelInput} })
     updateAgentChatThreadChannelInboxState?: { __args: {action: AgentChatInboxAction, snoozedUntil?: (Scalars['DateTime'] | null), threadIds: Scalars['UUID'][]} }
     updateAgentChatThreadInboxState?: (AgentChatThreadParticipantGenqlSelection & { __args: {action: AgentChatInboxAction, snoozedUntil?: (Scalars['DateTime'] | null), threadIds: Scalars['UUID'][]} })
-    updateAgentChatThreadInboxStateByFilter?: { __args: {action: AgentChatInboxAction, filter: Scalars['JSON'], isInChannel: Scalars['Boolean'], snoozedUntil?: (Scalars['DateTime'] | null)} }
+    updateAgentChatThreadInboxStateByFilter?: (AgentChatThreadBatchResultGenqlSelection & { __args: {action: AgentChatInboxAction, after?: (Scalars['String'] | null), filter: Scalars['JSON'], isInChannel: Scalars['Boolean'], snoozedUntil?: (Scalars['DateTime'] | null)} })
     updateApiKey?: (ApiKeyGenqlSelection & { __args: {input: UpdateApiKeyInput} })
     updateAppMessageChannel?: (MessageChannelGenqlSelection & { __args: {input: UpdateAppMessageChannelInput} })
     updateApplication?: (ApplicationGenqlSelection & { __args: {id: Scalars['UUID'], input: UpdateApplicationInput} })
@@ -10699,6 +10712,14 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
       return AgentChatThread_possibleTypes.includes(obj.__typename)
     }
     
+
+
+    const AgentChatThreadBatchResult_possibleTypes: string[] = ['AgentChatThreadBatchResult']
+    export const isAgentChatThreadBatchResult = (obj?: { __typename?: any } | null): obj is AgentChatThreadBatchResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAgentChatThreadBatchResult"')
+      return AgentChatThreadBatchResult_possibleTypes.includes(obj.__typename)
+    }
+
 
 
     const AgentChatThreadParticipant_possibleTypes: string[] = ['AgentChatThreadParticipant']

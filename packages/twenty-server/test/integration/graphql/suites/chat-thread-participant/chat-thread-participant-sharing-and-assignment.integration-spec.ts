@@ -494,14 +494,21 @@ describe('Chat thread participant sharing, subscription and assignment through t
     const response = await makeMetadataApiRequest(
       {
         query: parse(`mutation UnassignThreads($filter: JSON!) {
-          assignAgentChatThreadsByFilter(filter: $filter, assigneeWorkspaceMemberId: null)
+          assignAgentChatThreadsByFilter(filter: $filter, assigneeWorkspaceMemberId: null) {
+            nextCursor
+            skippedCount
+          }
         }`),
         variables: { filter: { id: { in: [readOnlyId, writableId] } } },
       },
       APPLE_JONY_MEMBER_ACCESS_TOKEN,
     );
 
-    expect(response.body.errors[0].extensions.code).toBe('NOT_FOUND');
+    expect(response.body.errors).toBeUndefined();
+    expect(response.body.data.assignAgentChatThreadsByFilter).toEqual({
+      nextCursor: null,
+      skippedCount: 1,
+    });
     expect(await readAssigneeId(readOnlyId)).toBe(
       WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
     );

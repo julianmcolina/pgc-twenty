@@ -14,6 +14,7 @@ import {
   aiChatThreadViewVisitFamilyState,
 } from '@/ai-chat/states/view/aiChatThreadViewVisitFamilyState';
 import { aiChatThreadRecordFamilySelector } from '@/ai-chat/threads/states/selectors/aiChatThreadRecordFamilySelector';
+import { runInboxThreadActionByFilter } from '@/ai-chat/threads/utils/runInboxThreadActionByFilter';
 import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
 import { closeAiChatThreadWebPushNotifications } from '@/ai-chat/threads/utils/closeAiChatThreadWebPushNotifications';
 import {
@@ -132,15 +133,18 @@ export const useUpdateAiChatThreadInboxState = () => {
 
       try {
         if (isDefined(filter)) {
-          await client.mutate({
-            mutation: UpdateAgentChatThreadInboxStateByFilterDocument,
-            variables: {
-              filter,
-              action,
-              isInChannel: false,
-              snoozedUntil: snoozedUntil?.toISOString(),
-            },
-          });
+          await runInboxThreadActionByFilter((after) =>
+            client.mutate({
+              mutation: UpdateAgentChatThreadInboxStateByFilterDocument,
+              variables: {
+                filter,
+                after,
+                action,
+                isInChannel: false,
+                snoozedUntil: snoozedUntil?.toISOString(),
+              },
+            }),
+          );
 
           return;
         }

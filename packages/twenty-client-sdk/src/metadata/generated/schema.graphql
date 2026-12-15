@@ -134,6 +134,11 @@ type AgentChatThread {
   updatedAt: DateTime!
 }
 
+type AgentChatThreadBatchResult {
+  nextCursor: String
+  skippedCount: Int!
+}
+
 type AgentChatThreadParticipant {
   archivedAt: DateTime
   id: UUID!
@@ -3811,7 +3816,7 @@ type Mutation {
   approveApplicationPendingPermissions(applicationId: UUID!, applicationVersion: String!): Application!
   archiveInboxThread(input: ArchiveInboxThreadInput!): Boolean!
   assignAgentChatThread(assigneeWorkspaceMemberId: UUID, threadId: UUID!): Boolean!
-  assignAgentChatThreadsByFilter(assigneeWorkspaceMemberId: UUID, filter: JSON!): Boolean!
+  assignAgentChatThreadsByFilter(after: String, assigneeWorkspaceMemberId: UUID, filter: JSON!): AgentChatThreadBatchResult!
   assignRoleToAgent(agentId: UUID!, roleId: UUID!): Boolean!
   assignRoleToApiKey(apiKeyId: UUID!, roleId: UUID!): Boolean!
   attachRecordToInboxThread(input: InboxThreadRecordInput!): Boolean!
@@ -4052,7 +4057,7 @@ type Mutation {
   updateAgentChatChannel(channelId: UUID!, input: UpdateAgentChatChannelInput!): AgentChatChannel!
   updateAgentChatThreadChannelInboxState(action: AgentChatInboxAction!, snoozedUntil: DateTime, threadIds: [UUID!]!): Boolean!
   updateAgentChatThreadInboxState(action: AgentChatInboxAction!, snoozedUntil: DateTime, threadIds: [UUID!]!): [AgentChatThreadParticipant!]!
-  updateAgentChatThreadInboxStateByFilter(action: AgentChatInboxAction!, filter: JSON!, isInChannel: Boolean!, snoozedUntil: DateTime): Boolean!
+  updateAgentChatThreadInboxStateByFilter(action: AgentChatInboxAction!, after: String, filter: JSON!, isInChannel: Boolean!, snoozedUntil: DateTime): AgentChatThreadBatchResult!
   updateApiKey(input: UpdateApiKeyInput!): ApiKey
   updateAppMessageChannel(input: UpdateAppMessageChannelInput!): MessageChannel!
   updateApplication(id: UUID!, input: UpdateApplicationInput!): Application!

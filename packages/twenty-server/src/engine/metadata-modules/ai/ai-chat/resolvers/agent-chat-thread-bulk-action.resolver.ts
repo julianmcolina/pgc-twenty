@@ -4,7 +4,7 @@ import { Args, Mutation } from '@nestjs/graphql';
 import GraphQLJSON from 'graphql-type-json';
 import { PermissionFlagType } from 'twenty-shared/constants';
 import { FeatureFlagKey } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isNonEmptyArray } from 'twenty-shared/utils';
 
 import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorators/metadata-resolver.decorator';
 import { type ObjectRecordFilter } from 'src/engine/api/graphql/workspace-query-builder/interfaces/object-record.interface';
@@ -13,15 +13,12 @@ import { AuthGraphqlApiExceptionFilter } from 'src/engine/core-modules/auth/filt
 import { type UserWorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { AuthContext } from 'src/engine/decorators/auth/auth-context.decorator';
 import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
+import { AgentChatThreadBatchResultDTO } from 'src/engine/metadata-modules/ai/ai-chat/dtos/agent-chat-thread-batch-result.dto';
 import { AgentChatInboxAction } from 'src/engine/metadata-modules/ai/ai-chat/enums/agent-chat-inbox-action.enum';
 import { AgentChatThreadFilterService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-thread-filter.service';
 import { AgentChatThreadTriageService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-thread-triage.service';
 import { AgentChatThreadService } from 'src/engine/metadata-modules/ai/ai-chat/services/agent-chat-thread.service';
 import { assertValidAgentChatSnoozeTimeOrThrow } from 'src/engine/metadata-modules/ai/ai-chat/utils/assert-valid-agent-chat-snooze-time-or-throw.util';
-import {
-  AiException,
-  AiExceptionCode,
-} from 'src/engine/metadata-modules/ai/ai.exception';
 import { AiGraphqlApiExceptionInterceptor } from 'src/engine/metadata-modules/ai/interceptors/ai-graphql-api-exception.interceptor';
 
 @UseGuards(
@@ -51,91 +48,79 @@ export class AgentChatThreadBulkActionResolver {
     private readonly threadService: AgentChatThreadService,
   ) {}
 
-  @Mutation(() => Boolean)
+  @Mutation(() => AgentChatThreadBatchResultDTO)
   async updateAgentChatThreadInboxStateByFilter(
     @Args('filter', { type: () => GraphQLJSON })
     filter: Partial<ObjectRecordFilter>,
+    @Args('after', { type: () => String, nullable: true })
+    after: string | null,
     @Args('action', { type: () => AgentChatInboxAction })
     action: AgentChatInboxAction,
     @Args('isInChannel', { type: () => Boolean }) isInChannel: boolean,
     @Args('snoozedUntil', { type: () => Date, nullable: true })
     snoozedUntil: Date | null,
     @AuthContext() authContext: UserWorkspaceAuthContext,
-  ): Promise<boolean> {
+  ): Promise<AgentChatThreadBatchResultDTO> {
     assertValidAgentChatSnoozeTimeOrThrow({ action, snoozedUntil });
 
-    await this.threadFilterService.forEachBatch({
+    const { threadIds, nextCursor } = await this.threadFilterService.findBatch({
       authContext,
       filter,
-      processBatch: async (threadIds) => {
-        if (isInChannel) {
-          return this.triageService.applyToChannelCopies({
-            authContext,
-            threadIds,
-            action,
-            snoozedUntil,
-          });
-        }
+      after,
+    });
+    const result = { nextCursor, skippedCount: 0 };
 
-        await this.triageService.updateInboxState({
-          workspaceId: authContext.workspace.id,
-          workspaceMemberId: authContext.workspaceMemberId,
-          threadIds,
-          action,
-          snoozedUntil: snoozedUntil ?? null,
-        });
-      },
+    if (!isNonEmptyArray(threadIds)) {
+      return result;
+    }
+
+    if (isInChannel) {
+      await this.triageService.applyToChannelCopies({
+        authContext,
+        threadIds,
+        action,
+        snoozedUntil,
+      });
+
+      return result;
+    }
+
+    const participants = await this.triageService.updateInboxState({
+      workspaceId: authContext.workspace.id,
+      workspaceMemberId: authContext.workspaceMemberId,
+      threadIds,
+      action,
+      snoozedUntil: snoozedUntil ?? null,
     });
 
-    return true;
+    return { nextCursor, skippedCount: threadIds.length - participants.length };
   }
 
-  @Mutation(() => Boolean)
+  @Mutation(() => AgentChatThreadBatchResultDTO)
   async assignAgentChatThreadsByFilter(
     @Args('filter', { type: () => GraphQLJSON })
     filter: Partial<ObjectRecordFilter>,
+    @Args('after', { type: () => String, nullable: true })
+    after: string | null,
     @Args('assigneeWorkspaceMemberId', {
       type: () => UUIDScalarType,
       nullable: true,
     })
     assigneeWorkspaceMemberId: string | null,
     @AuthContext() authContext: UserWorkspaceAuthContext,
-  ): Promise<boolean> {
-    let firstAssignmentError: AiException | undefined;
-
-    await this.threadFilterService.forEachBatch({
+  ): Promise<AgentChatThreadBatchResultDTO> {
+    const { threadIds, nextCursor } = await this.threadFilterService.findBatch({
       authContext,
       filter,
-      processBatch: async (threadIds) => {
-        for (const threadId of threadIds) {
-          try {
-            await this.threadService.assign({
-              workspaceId: authContext.workspace.id,
-              workspaceMemberId: authContext.workspaceMemberId,
-              threadId,
-              assigneeWorkspaceMemberId: assigneeWorkspaceMemberId ?? null,
-            });
-          } catch (error) {
-            const isIneligibleThread =
-              error instanceof AiException &&
-              (error.code === AiExceptionCode.THREAD_NOT_FOUND ||
-                error.code ===
-                  AiExceptionCode.CHAT_THREAD_ASSIGNEE_CANNOT_REPLY);
-
-            if (!isIneligibleThread) {
-              throw error;
-            }
-
-            firstAssignmentError ??= error;
-          }
-        }
-      },
+      after,
+    });
+    const skippedCount = await this.threadService.assignBatch({
+      workspaceId: authContext.workspace.id,
+      workspaceMemberId: authContext.workspaceMemberId,
+      threadIds,
+      assigneeWorkspaceMemberId: assigneeWorkspaceMemberId ?? null,
     });
 
-    if (isDefined(firstAssignmentError)) {
-      throw firstAssignmentError;
-    }
-
-    return true;
+    return { nextCursor, skippedCount };
   }
 }

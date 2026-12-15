@@ -79,6 +79,22 @@ describe('Chat thread participant inbox state through the authenticated API', ()
     );
   });
 
+  it.each([{ and: [{ or: [] }, {}] }, { and: [null] }, { id: {} }])(
+    'rejects an empty or malformed inbox filter %j',
+    async (filter) => {
+      const response = await makeMetadataApiRequest({
+        query: parse(`mutation ArchiveMatchingThreads($filter: JSON!) {
+          updateAgentChatThreadInboxStateByFilter(filter: $filter, action: ARCHIVE, isInChannel: false) {
+            nextCursor
+          }
+        }`),
+        variables: { filter },
+      });
+
+      expect(response.body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
+    },
+  );
+
   it('applies a personal filter only to threads readable by the caller', async () => {
     const sharedId = await createTestThread();
     const privateId = await createTestThread();
@@ -88,7 +104,9 @@ describe('Chat thread participant inbox state through the authenticated API', ()
     const response = await makeMetadataApiRequest(
       {
         query: parse(`mutation ArchiveMatchingThreads($filter: JSON!) {
-          updateAgentChatThreadInboxStateByFilter(filter: $filter, action: ARCHIVE, isInChannel: false)
+          updateAgentChatThreadInboxStateByFilter(filter: $filter, action: ARCHIVE, isInChannel: false) {
+            nextCursor
+          }
         }`),
         variables: { filter: { id: { in: [sharedId, privateId] } } },
       },

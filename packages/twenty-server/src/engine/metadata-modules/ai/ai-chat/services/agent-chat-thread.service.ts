@@ -46,6 +46,9 @@ import {
   AiException,
   AiExceptionCode,
 } from 'src/engine/metadata-modules/ai/ai.exception';
+import { createConcurrencyLimiter } from 'src/utils/create-concurrency-limiter.util';
+
+const MAX_CONCURRENT_THREAD_ASSIGNMENTS = 4;
 
 @Injectable()
 export class AgentChatThreadService {
@@ -558,6 +561,42 @@ export class AgentChatThreadService {
   // An assignee who could not reply is given edit access, as Front lets an
   // assignment reach a conversation the assignee could not see. A former
   // assignee keeps following the chat.
+  async assignBatch({
+    threadIds,
+    ...args
+  }: Omit<AgentChatThreadAccessArgs, 'threadId'> & {
+    threadIds: string[];
+    assigneeWorkspaceMemberId: string | null;
+  }) {
+    const limit = createConcurrencyLimiter(MAX_CONCURRENT_THREAD_ASSIGNMENTS);
+    const results = await Promise.allSettled(
+      threadIds.map((threadId) =>
+        limit(() => this.assign({ ...args, threadId })),
+      ),
+    );
+    let skippedCount = 0;
+
+    for (const result of results) {
+      if (result.status === 'fulfilled') {
+        continue;
+      }
+
+      const error: unknown = result.reason;
+      const isIneligibleThread =
+        error instanceof AiException &&
+        (error.code === AiExceptionCode.THREAD_NOT_FOUND ||
+          error.code === AiExceptionCode.CHAT_THREAD_ASSIGNEE_CANNOT_REPLY);
+
+      if (!isIneligibleThread) {
+        throw error;
+      }
+
+      skippedCount++;
+    }
+
+    return skippedCount;
+  }
+
   async assign({
     assigneeWorkspaceMemberId,
     ...args
