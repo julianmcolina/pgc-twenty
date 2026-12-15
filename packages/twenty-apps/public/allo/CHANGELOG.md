@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Import the last 30 days of Allo calls, up to 2,000, when a connection is
+  added, with their transcripts and summaries but no audio. They are filed on
+  people already in Twenty, and nobody is added for them. Calls Twenty already
+  logged are left as they are.
+
 ## 1.1.0
 
 - File earlier calls on a person once their number is saved in Twenty, on a

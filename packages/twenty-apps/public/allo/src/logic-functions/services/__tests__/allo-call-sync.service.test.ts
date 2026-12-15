@@ -24,8 +24,9 @@ vi.mock('twenty-client-sdk/core', () => ({
   },
 }));
 
-const { AlloCallSyncService } =
-  await import('src/logic-functions/services/allo-call-sync.service');
+const { AlloCallSyncService } = await import(
+  'src/logic-functions/services/allo-call-sync.service'
+);
 
 const CALL: AlloCallCompletedEvent = {
   id: 'cll_1',
@@ -111,7 +112,7 @@ const resetFakeTwenty = ({
 };
 
 const syncCall = (call: AlloCallCompletedEvent = CALL) =>
-  new AlloCallSyncService().syncCallOrThrow({ call });
+  new AlloCallSyncService().syncCallOrThrow({ call, canCreatePerson: true });
 
 const turnOffContactCreation = () =>
   vi.stubEnv(
