@@ -581,15 +581,18 @@ export class InboxThreadService {
       return threadIds.length;
     }
 
-    const eligibleThreads =
+    let eligibleThreads: InboxThreadWorkspaceEntity[] = writableThreads;
+    const isAssigningToAnotherMember =
       isDefined(assigneeWorkspaceMemberId) &&
-      assigneeWorkspaceMemberId !== authContext.workspaceMemberId
-        ? await this.sharingService.findThreadsMemberCanReplyTo({
-            workspaceId,
-            memberId: assigneeWorkspaceMemberId,
-            threads: writableThreads,
-          })
-        : writableThreads;
+      assigneeWorkspaceMemberId !== authContext.workspaceMemberId;
+
+    if (isAssigningToAnotherMember) {
+      eligibleThreads = await this.sharingService.findThreadsMemberCanReplyTo({
+        workspaceId,
+        memberId: assigneeWorkspaceMemberId,
+        threads: writableThreads,
+      });
+    }
 
     if (isNonEmptyArray(eligibleThreads)) {
       await this.setAssigneeForThreadsOrThrow({
