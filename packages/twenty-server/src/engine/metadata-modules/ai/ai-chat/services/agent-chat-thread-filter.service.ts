@@ -1,6 +1,8 @@
+import { msg } from '@lingui/core/macro';
 import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { StandardObjectNameSingular } from 'twenty-shared/types';
 
 import { CommonFindManyQueryRunnerService } from 'src/engine/api/common/common-query-runners/common-find-many-query-runner.service';
@@ -40,8 +42,11 @@ export class AgentChatThreadFilterService {
       isRecordFilterEmpty(filter)
     ) {
       throw new AiException(
-        'A non-empty filter is required for bulk chat actions',
+        doNotTranslate('A non-empty filter is required for bulk chat actions'),
         AiExceptionCode.INVALID_AGENT_INPUT,
+        {
+          userFriendlyMessage: msg`Select the chats you want to update and try again.`,
+        },
       );
     }
 
@@ -78,7 +83,7 @@ export class AgentChatThreadFilterService {
 
     if (pageInfo.hasNextPage && !canAdvance) {
       throw new AiException(
-        'Unable to load the next page of chat threads',
+        doNotTranslate('Unable to load the next page of chat threads'),
         AiExceptionCode.INVALID_CHAT_CHANNEL_THREAD_CURSOR,
       );
     }
