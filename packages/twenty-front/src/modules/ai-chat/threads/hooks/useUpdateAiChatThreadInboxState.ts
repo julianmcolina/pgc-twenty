@@ -1,10 +1,11 @@
 import { useApolloClient } from '@apollo/client/react';
+import { t } from '@lingui/core/macro';
 import { updateLoadedAiChatThreadParticipantRows } from '@/ai-chat/threads/utils/updateLoadedAiChatThreadParticipantRows';
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
 import { applyAgentChatInboxAction } from 'twenty-shared/ai';
 import { type RecordGqlOperationFilter } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { CustomError, isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { aiChatReopenedThreadActivityState } from '@/ai-chat/threads/states/aiChatReopenedThreadActivityState';
@@ -131,6 +132,35 @@ export const useUpdateAiChatThreadInboxState = () => {
         aiChatThreadParticipantsState.atom,
       ).rowsByThreadId;
 
+      const restoreParticipants = (threadIdsToRestore: string[]) => {
+        if (!isNonEmptyArray(threadIdsToRestore)) {
+          return;
+        }
+
+        store.set(
+          aiChatThreadParticipantsState.atom,
+          updateLoadedAiChatThreadParticipantRows((participants) => {
+            const restoredParticipants = { ...participants };
+
+            for (const threadId of threadIdsToRestore) {
+              if (participants[threadId] !== optimisticParticipants[threadId]) {
+                continue;
+              }
+
+              const previousParticipant = previousParticipants[threadId];
+
+              if (isDefined(previousParticipant)) {
+                restoredParticipants[threadId] = previousParticipant;
+              } else {
+                delete restoredParticipants[threadId];
+              }
+            }
+
+            return restoredParticipants;
+          }),
+        );
+      };
+
       try {
         if (isDefined(filter)) {
           await runInboxThreadActionByFilterOrThrow((after) =>
@@ -149,7 +179,7 @@ export const useUpdateAiChatThreadInboxState = () => {
           return;
         }
 
-        await client.mutate({
+        const { data } = await client.mutate({
           mutation: UpdateAgentChatThreadInboxStateDocument,
           variables: {
             threadIds,
@@ -157,6 +187,19 @@ export const useUpdateAiChatThreadInboxState = () => {
             snoozedUntil: snoozedUntil?.toISOString(),
           },
         });
+        const writtenParticipants = data?.updateAgentChatThreadInboxState;
+
+        if (!isDefined(writtenParticipants)) {
+          throw new CustomError(t`Could not confirm the inbox update.`);
+        }
+
+        const writtenThreadIds = new Set(
+          writtenParticipants.map(({ threadId }) => threadId),
+        );
+
+        restoreParticipants(
+          threadIds.filter((threadId) => !writtenThreadIds.has(threadId)),
+        );
       } catch (error) {
         enqueueToast(getToastOptionsFromError({ error }));
 
@@ -170,28 +213,7 @@ export const useUpdateAiChatThreadInboxState = () => {
           );
         }
 
-        store.set(
-          aiChatThreadParticipantsState.atom,
-          updateLoadedAiChatThreadParticipantRows((participants) => {
-            const restoredParticipants = { ...participants };
-
-            for (const threadId of optimisticThreadIds) {
-              if (participants[threadId] !== optimisticParticipants[threadId]) {
-                continue;
-              }
-
-              const previousParticipant = previousParticipants[threadId];
-
-              if (isDefined(previousParticipant)) {
-                restoredParticipants[threadId] = previousParticipant;
-              } else {
-                delete restoredParticipants[threadId];
-              }
-            }
-
-            return restoredParticipants;
-          }),
-        );
+        restoreParticipants(optimisticThreadIds);
       }
     },
     [client, enqueueToast, store],
