@@ -55,8 +55,7 @@ export const SidePanelAssignAiChatPage = () => {
     { threadIds: selectedThreadIds },
   );
   const { assignAiChatThreads } = useAssignAiChatThreads();
-  const { runInboxThreadAction } =
-    useRunInboxThreadAction(inboxThreadSelection);
+  const { runInboxThreadAction } = useRunInboxThreadAction();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { goBackFromSidePanel } = useSidePanelHistory();
   const [search, setSearch] = useState('');
@@ -75,9 +74,11 @@ export const SidePanelAssignAiChatPage = () => {
     (hasAssignee || isWholeViewTargeted) && !isNonEmptyString(search.trim());
 
   const handleAssign = (assigneeWorkspaceMemberId: string | null) => {
-    void runInboxThreadAction((target) =>
-      assignAiChatThreads({ ...target, assigneeWorkspaceMemberId }),
-    );
+    void runInboxThreadAction({
+      selection: inboxThreadSelection,
+      execute: (target) =>
+        assignAiChatThreads({ ...target, assigneeWorkspaceMemberId }),
+    });
 
     if (shouldGoBackAfterAssignAiChat) {
       goBackFromSidePanel();

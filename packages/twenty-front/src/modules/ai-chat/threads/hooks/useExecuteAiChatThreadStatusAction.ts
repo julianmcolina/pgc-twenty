@@ -13,7 +13,7 @@ export const useExecuteAiChatThreadStatusAction = (
   selection: InboxThreadSelection,
 ) => {
   const [isPending, setIsPending] = useState(false);
-  const { runInboxThreadAction } = useRunInboxThreadAction(selection);
+  const { runInboxThreadAction } = useRunInboxThreadAction();
   const { updateAiChatThreadInboxState } = useUpdateAiChatThreadInboxState();
   const { updateAiChatThreadChannelCopy } = useUpdateAiChatThreadChannelCopy();
   const { openSnoozeAiChatInSidePanel } = useOpenSnoozeAiChatInSidePanel();
@@ -46,19 +46,22 @@ export const useExecuteAiChatThreadStatusAction = (
     setIsPending(true);
 
     try {
-      await runInboxThreadAction((target) => {
-        if (
-          isInChannel &&
-          (action === AgentChatInboxAction.ARCHIVE ||
-            action === AgentChatInboxAction.MOVE_TO_INBOX)
-        ) {
-          return updateAiChatThreadChannelCopy({
-            ...target,
-            change: { action },
-          });
-        }
+      await runInboxThreadAction({
+        selection,
+        execute: (target) => {
+          if (
+            isInChannel &&
+            (action === AgentChatInboxAction.ARCHIVE ||
+              action === AgentChatInboxAction.MOVE_TO_INBOX)
+          ) {
+            return updateAiChatThreadChannelCopy({
+              ...target,
+              change: { action },
+            });
+          }
 
-        return updateAiChatThreadInboxState({ ...target, action });
+          return updateAiChatThreadInboxState({ ...target, action });
+        },
       });
     } finally {
       setIsPending(false);

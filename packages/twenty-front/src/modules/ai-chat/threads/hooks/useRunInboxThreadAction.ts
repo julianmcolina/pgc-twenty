@@ -19,22 +19,26 @@ type InboxThreadAction = (target: {
   filter?: RecordGqlOperationFilter;
 }) => Promise<void>;
 
-export const useRunInboxThreadAction = (selection: InboxThreadSelection) => {
+export const useRunInboxThreadAction = () => {
   const store = useStore();
   const aiChatThreadObjectMetadataItem = useAtomStateValue(
     aiChatThreadObjectMetadataItemSelector,
   );
-  const { resetRecordSelection } = useResetRecordSelection(
-    'recordIndexId' in selection
-      ? selection.recordIndexId
-      : PLACEHOLDER_RECORD_INDEX_ID,
+  const { resetRecordSelectionForInstance } = useResetRecordSelection(
+    PLACEHOLDER_RECORD_INDEX_ID,
   );
   const { refetchFindManyRecords } = useRefetchFindManyRecords({
     objectMetadataNamePlural: aiChatThreadObjectMetadataItem?.namePlural ?? '',
   });
   const { refetchAggregateQueries } = useRefetchAggregateQueries();
 
-  const runInboxThreadAction = async (execute: InboxThreadAction) => {
+  const runInboxThreadAction = async ({
+    selection,
+    execute,
+  }: {
+    selection: InboxThreadSelection;
+    execute: InboxThreadAction;
+  }) => {
     if ('threadIds' in selection) {
       for (const threadIds of arrayToChunks(
         selection.threadIds,
@@ -52,7 +56,7 @@ export const useRunInboxThreadAction = (selection: InboxThreadSelection) => {
     );
 
     if (currentSelectedIds === selection.loadedThreadIds) {
-      resetRecordSelection();
+      resetRecordSelectionForInstance(selection.recordIndexId);
     }
 
     await execute({
