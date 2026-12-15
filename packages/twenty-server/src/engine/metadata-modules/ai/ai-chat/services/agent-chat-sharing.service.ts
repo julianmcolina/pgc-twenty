@@ -46,6 +46,13 @@ import { RolePermissionsService } from 'src/engine/permissions/role-permissions.
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 
+type ThreadReplyFields = Pick<
+  AgentChatThreadWorkspaceEntity,
+  | 'conversationType'
+  | 'directMessageFirstWorkspaceMemberId'
+  | 'directMessageSecondWorkspaceMemberId'
+>;
+
 @Injectable()
 export class AgentChatSharingService {
   constructor(
@@ -413,14 +420,7 @@ export class AgentChatSharingService {
     return this.getDirectMessageMemberIds(thread);
   }
 
-  private getDirectMessageMemberIds(
-    thread: Pick<
-      AgentChatThreadWorkspaceEntity,
-      | 'conversationType'
-      | 'directMessageFirstWorkspaceMemberId'
-      | 'directMessageSecondWorkspaceMemberId'
-    >,
-  ) {
+  private getDirectMessageMemberIds(thread: ThreadReplyFields) {
     if (
       thread.conversationType !== AgentChatThreadConversationType.DIRECT_MESSAGE
     ) {
@@ -433,15 +433,15 @@ export class AgentChatSharingService {
     ];
   }
 
-  async findThreadsMemberCanReplyTo({
+  async findThreadsMemberCanReplyTo<TThread extends ThreadReplyFields>({
     workspaceId,
     memberId,
     threads,
   }: {
     workspaceId: string;
     memberId: string;
-    threads: AgentChatThreadWorkspaceEntity[];
-  }) {
+    threads: TThread[];
+  }): Promise<TThread[]> {
     const eligibleMembers = await this.findParticipantIdsWithAiAccess({
       workspaceId,
       memberIds: [memberId],
