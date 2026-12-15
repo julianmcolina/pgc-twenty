@@ -10,7 +10,6 @@ import { useRefetchFindManyRecords } from '@/object-record/hooks/useRefetchFindM
 import { PLACEHOLDER_RECORD_INDEX_ID } from '@/object-record/record-index/constants/PlaceholderRecordIndexId';
 import { useResetRecordSelection } from '@/object-record/record-selection/hooks/useResetRecordSelection';
 import { selectedRecordIdsComponentSelector } from '@/object-record/record-selection/states/selectors/selectedRecordIdsComponentSelector';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { arrayToChunks } from '~/utils/array/arrayToChunks';
 import { logError } from '~/utils/logError';
 
@@ -21,15 +20,10 @@ type InboxThreadAction = (target: {
 
 export const useRunInboxThreadAction = () => {
   const store = useStore();
-  const aiChatThreadObjectMetadataItem = useAtomStateValue(
-    aiChatThreadObjectMetadataItemSelector,
-  );
   const { resetRecordSelectionForInstance } = useResetRecordSelection(
     PLACEHOLDER_RECORD_INDEX_ID,
   );
-  const { refetchFindManyRecords } = useRefetchFindManyRecords({
-    objectMetadataNamePlural: aiChatThreadObjectMetadataItem?.namePlural ?? '',
-  });
+  const { refetchFindManyRecords } = useRefetchFindManyRecords();
   const { refetchAggregateQueries } = useRefetchAggregateQueries();
 
   const runInboxThreadAction = async ({
@@ -64,14 +58,22 @@ export const useRunInboxThreadAction = () => {
       threadIds: selection.loadedThreadIds,
     });
 
-    if (isDefined(aiChatThreadObjectMetadataItem)) {
-      await Promise.all([
-        refetchFindManyRecords(),
-        refetchAggregateQueries({
-          objectMetadataNamePlural: aiChatThreadObjectMetadataItem.namePlural,
-        }),
-      ]).catch(logError);
+    const aiChatThreadObjectMetadataItem = store.get(
+      aiChatThreadObjectMetadataItemSelector.atom,
+    );
+
+    if (!isDefined(aiChatThreadObjectMetadataItem)) {
+      return;
     }
+
+    const refetchOptions = {
+      objectMetadataNamePlural: aiChatThreadObjectMetadataItem.namePlural,
+    };
+
+    await Promise.all([
+      refetchFindManyRecords(refetchOptions),
+      refetchAggregateQueries(refetchOptions),
+    ]).catch(logError);
   };
 
   return { runInboxThreadAction };
