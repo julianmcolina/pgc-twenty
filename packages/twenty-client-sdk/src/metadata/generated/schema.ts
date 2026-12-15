@@ -10719,7 +10719,7 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
       if (!obj?.__typename) throw new Error('__typename is missing in "isAgentChatThreadBatchResult"')
       return AgentChatThreadBatchResult_possibleTypes.includes(obj.__typename)
     }
-
+    
 
 
     const AgentChatThreadParticipant_possibleTypes: string[] = ['AgentChatThreadParticipant']
