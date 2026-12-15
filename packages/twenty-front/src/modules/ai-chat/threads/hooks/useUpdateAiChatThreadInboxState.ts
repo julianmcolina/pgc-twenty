@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { updateLoadedAiChatThreadParticipantRows } from '@/ai-chat/threads/utils/updateLoadedAiChatThreadParticipantRows';
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
-import { applyAgentChatInboxAction } from 'twenty-shared/ai';
+import { applyInboxAction } from 'twenty-shared/ai';
 import { type RecordGqlOperationFilter } from 'twenty-shared/types';
 import { CustomError, isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
@@ -114,7 +114,7 @@ export const useUpdateAiChatThreadInboxState = () => {
           for (const threadId of optimisticThreadIds) {
             updatedParticipants[threadId] = {
               ...participants[threadId],
-              ...applyAgentChatInboxAction({
+              ...applyInboxAction({
                 participant: participants[threadId],
                 action,
                 now,

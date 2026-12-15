@@ -457,7 +457,7 @@ const InboxThreadRecordListRowsStory = () => {
   const objectMetadataItem = useAtomFamilySelectorValue(
     objectMetadataItemFamilySelector,
     {
-      objectName: StandardObjectNameSingular.AgentChatThread,
+      objectName: StandardObjectNameSingular.InboxThread,
       objectNameType: 'singular',
     },
   );

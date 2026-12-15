@@ -12,7 +12,7 @@ describe('getRecordListInboxThreadFieldMetadataIds', () => {
   it('should return the member and channel status fields of an inbox thread', () => {
     expect(
       getRecordListInboxThreadFieldMetadataIds({
-        nameSingular: StandardObjectNameSingular.AgentChatThread,
+        nameSingular: StandardObjectNameSingular.InboxThread,
         fields,
       }),
     ).toEqual([

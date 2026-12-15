@@ -114,7 +114,7 @@ export const useCurrentCommandMenuContextApi = (): CommandMenuContextApi => {
   );
   const inboxStatusThreadIds =
     objectMetadataItem?.nameSingular ===
-      StandardObjectNameSingular.AgentChatThread &&
+      StandardObjectNameSingular.InboxThread &&
     aiChatThreadParticipants.isLoaded
       ? (recordIds ?? [])
       : [];

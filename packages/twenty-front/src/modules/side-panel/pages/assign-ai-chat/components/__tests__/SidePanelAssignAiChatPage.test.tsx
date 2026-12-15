@@ -63,7 +63,7 @@ const setThreads = (threads: { id: string; assigneeId: string | null }[]) => {
     threads.map(
       ({ id, assigneeId }) =>
         ({
-          __typename: 'AgentChatThread',
+          __typename: 'InboxThread',
           id,
           deletedAt: null,
           assigneeId,

@@ -1,6 +1,6 @@
 import { isDefined } from 'twenty-shared/utils';
 import {
-  type AgentChatThreadInboxStatus,
+  type InboxThreadStatus,
   getInboxThreadChannelStatus,
   type InboxThreadChannelStatus,
 } from 'twenty-shared/ai';
@@ -10,7 +10,7 @@ import { aiChatThreadRecordFamilySelector } from '@/ai-chat/threads/states/selec
 import { createAtomFamilySelector } from '@/ui/utilities/state/jotai/utils/createAtomFamilySelector';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
-type InboxThreadInboxStatusByThreadIdFamilyKey = {
+type InboxThreadStatusByThreadIdFamilyKey = {
   threadIds: string[];
   channelId?: string | null;
   isInChannelView?: boolean;
@@ -18,7 +18,7 @@ type InboxThreadInboxStatusByThreadIdFamilyKey = {
 
 const CHANNEL_STATUS_SCOPES: Record<
   InboxThreadChannelStatus,
-  AgentChatThreadInboxStatus['scope']
+  InboxThreadStatus['scope']
 > = {
   OPEN: 'INBOX',
   SNOOZED: 'SNOOZED',
@@ -27,8 +27,8 @@ const CHANNEL_STATUS_SCOPES: Record<
 
 export const inboxThreadStatusByThreadIdFamilySelector =
   createAtomFamilySelector<
-    Record<string, AgentChatThreadInboxStatus>,
-    InboxThreadInboxStatusByThreadIdFamilyKey
+    Record<string, InboxThreadStatus>,
+    InboxThreadStatusByThreadIdFamilyKey
   >({
     key: 'inboxThreadStatusByThreadIdFamilySelector',
     get:
@@ -36,7 +36,7 @@ export const inboxThreadStatusByThreadIdFamilySelector =
         threadIds,
         channelId,
         isInChannelView = false,
-      }: InboxThreadInboxStatusByThreadIdFamilyKey) =>
+      }: InboxThreadStatusByThreadIdFamilyKey) =>
       ({ get }) =>
         Object.fromEntries(
           threadIds.map((threadId) => {
