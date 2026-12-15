@@ -19,10 +19,11 @@ Initialize a new database sequentially without running the full web server durin
 docker compose run --rm --no-deps --entrypoint node server dist/database/scripts/setup-db.js
 docker compose run --rm --no-deps --entrypoint node server -e 'const {connectionSource}=require("./dist/database/typeorm/core/core.datasource"); connectionSource.initialize().then(()=>connectionSource.runMigrations({transaction:"all"})).then(r=>console.log("Legacy migrations applied:",r.length)).finally(()=>connectionSource.destroy()).catch(e=>{console.error(e);process.exitCode=1;});'
 docker compose run --rm --no-deps --entrypoint node server dist/command/command run-instance-commands --force --include-slow
+docker compose run --rm --no-deps --entrypoint node server dist/command/command cron:register:all
 docker compose up -d server worker
 ```
 
-Create one trial workspace through the normal setup flow. Do not run `workspace:seed:dev`: even its light mode creates over a thousand synthetic users and consumed excessive memory in this shared Docker VM. The existing deployment has no auto-upgrades.
+Create one trial workspace through the normal setup flow. Cron registration runs once, before the web and worker processes: the entrypoint otherwise briefly serves health checks from its registration process, which can start the worker before the actual web process and overlap their memory peaks. Redis persists these repeat-job registrations. Re-register after replacing Redis. Do not run `workspace:seed:dev`: even its light mode creates over a thousand synthetic users and consumed excessive memory in this shared Docker VM. The existing deployment has no auto-upgrades.
 
 Set up a free, tailnet-only HTTPS port with Tailscale Serve, preserving every other mapping. Never use public Funnel for this trial. The configured `SERVER_URL` must match the HTTPS origin.
 
